@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Techfest – Fly Through</title>
+<meta name="description" content="A 3D scroll-driven website. Fly through a tunnel of interactive objects.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--c:#4cc9f0}
+*{box-sizing:border-box;margin:0}
+body{background:#05070d;color:#fff;font:400 1.1rem/1.5 "Segoe UI",system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
+main{position:relative;z-index:1;pointer-events:none}
+.s{height:100vh;display:flex;flex-direction:column;justify-content:flex-end;padding:0 6vw 12vh}
+.s.hero{justify-content:center;align-items:center;text-align:center;padding-bottom:0}
+h1,h2{font-family:Unbounded,"Segoe UI",sans-serif;font-weight:700;line-height:1.05}
+h1{font-size:clamp(2.2rem,10vw,7.5rem);letter-spacing:-.02em;text-shadow:0 0 40px #000a}
+h2{font-size:clamp(1.8rem,5vw,3.6rem)}
+p{margin-top:.8rem;max-width:34ch;color:#c4cdd8;text-shadow:0 0 12px #000}
+.hero p{max-width:none}
+.btn{pointer-events:auto;display:inline-block;margin-top:1.4rem;padding:.9rem 1.8rem;background:var(--c);color:#05070d;font-weight:700;text-decoration:none;border-radius:999px;width:fit-content}
+.btn:hover{filter:brightness(1.15)}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#tip{position:fixed;z-index:2;pointer-events:none;padding:.4rem .8rem;background:rgba(5,7,13,.9);border:1px solid #fff5;border-radius:6px;font-size:.95rem;opacity:0;transform:translate(14px,14px);transition:opacity .15s}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<div id="tip" aria-hidden="true"></div>
+<noscript><p style="position:relative;z-index:3;padding:2rem">This site needs JavaScript and WebGL to show its 3D scenes.</p></noscript>
+
+<main>
+  <section class="s hero">
+    <h1>TECHFEST</h1>
+    <p>Scroll to fly through the tunnel.</p>
+  </section>
+  <section class="s">
+    <h2>Events</h2>
+    <p>Eight glowing cubes circle ahead. Hover or tap one to see an event, and fly through the ring.</p>
+  </section>
+  <section class="s">
+    <h2>Competitions</h2>
+    <p>Tap the shape to spin it and change its colour.</p>
+  </section>
+  <section class="s">
+    <h2>Join us</h2>
+    <p>You’ve reached the core. Ready to enter?</p>
+    <a class="btn" id="reg" href="https://www.techfest.org" target="_blank" rel="noopener">Register</a>
+  </section>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+const $=s=>document.querySelector(s);
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const small=innerWidth<700;
+
+/* ---------- Scene, camera, lights ---------- */
+const renderer=new THREE.WebGLRenderer({canvas:$('#c'),antialias:!small});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+scene.background=new THREE.Color('#05070d');
+scene.fog=new THREE.FogExp2('#05070d',.025);
+const cam=new THREE.PerspectiveCamera(60,1,.1,200);
+cam.position.z=8;
+scene.add(cam,new THREE.AmbientLight(0xffffff,.5));
+// lights ride on the camera so every object we fly past is lit
+const key=new THREE.PointLight(0x4cc9f0,450,70);key.position.set(5,5,5);
+const rim=new THREE.PointLight(0xff3d81,250,60);rim.position.set(-5,-3,4);
+cam.add(key,rim);
+
+/* ---------- Stars ---------- */
+const N=small?700:1600,sp=new Float32Array(N*3);
+for(let i=0;i<N;i++){sp[i*3]=(Math.random()-.5)*80;sp[i*3+1]=(Math.random()-.5)*60;sp[i*3+2]=10-Math.random()*70}
+const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.BufferAttribute(sp,3));
+scene.add(new THREE.Points(sg,new THREE.PointsMaterial({size:.08,color:0xffffff,transparent:true,opacity:.8})));
+
+/* ---------- Stop 1: hero knot (z = 0) ---------- */
+const knot=new THREE.Mesh(new THREE.TorusKnotGeometry(1.4,.4,160,24),
+  new THREE.MeshStandardMaterial({color:0x4cc9f0,metalness:.5,roughness:.3}));
+scene.add(knot);
+
+/* ---------- Stop 2: ring of event cubes (z = -15) ---------- */
+const names=['Hackathon','Robotics','AI Summit','Gaming Arena','Startup Expo','Workshops','Drone Show','Quiz Night'];
+const ring=new THREE.Group();ring.position.z=-15;scene.add(ring);
+const cubes=names.map((n,i)=>{
+  const a=i/names.length*Math.PI*2,col=new THREE.Color().setHSL(i/names.length,.7,.55);
+  const m=new THREE.Mesh(new THREE.BoxGeometry(1.1,1.1,1.1),
+    new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:0,roughness:.4}));
+  m.position.set(Math.cos(a)*3.4,Math.sin(a)*3.4,0);
+  m.userData.name=n;ring.add(m);return m;
+});
+
+/* ---------- Stop 3: clickable icosahedron (z = -30) ---------- */
+const ico=new THREE.Group();ico.position.z=-30;scene.add(ico);
+const icoW=new THREE.Mesh(new THREE.IcosahedronGeometry(2.4,1),new THREE.MeshBasicMaterial({color:0xffb703,wireframe:true}));
+const icoS=new THREE.Mesh(new THREE.IcosahedronGeometry(1.5,0),new THREE.MeshStandardMaterial({color:0xffb703,flatShading:true,metalness:.4,roughness:.3}));
+ico.add(icoW,icoS);
+
+/* ---------- Stop 4: core orb with particle halo (z = -45) ---------- */
+const orb=new THREE.Group();orb.position.z=-45;orb.rotation.x=.4;scene.add(orb);
+orb.add(new THREE.Mesh(new THREE.SphereGeometry(2.2,48,48),new THREE.MeshStandardMaterial({color:0x7b5cff,metalness:.6,roughness:.25})));
+const hp=new Float32Array(500*3);
+for(let i=0;i<500;i++){const a=Math.random()*6.283,r=3.4+Math.random()*1.6;hp[i*3]=Math.cos(a)*r;hp[i*3+1]=(Math.random()-.5)*1.2;hp[i*3+2]=Math.sin(a)*r}
+const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.BufferAttribute(hp,3));
+const halo=new THREE.Points(hg,new THREE.PointsMaterial({size:.07,color:0xffffff}));
+orb.add(halo);
+
+/* ---------- Scroll: camera flies down the tunnel ---------- */
+gsap.registerPlugin(ScrollTrigger);
+gsap.to(cam.position,{z:-38,ease:'none',
+  scrollTrigger:{trigger:'main',start:'top top',end:'bottom bottom',scrub:1}});
+gsap.to('.hero>*',{opacity:0,y:-40,ease:'none',
+  scrollTrigger:{trigger:'.hero',start:'top top',end:'bottom 60%',scrub:true}});
+
+/* ---------- Scroll: colour theme changes per section ---------- */
+const T=[[0x4cc9f0,'#05070d'],[0xff3d81,'#14060e'],[0xffb703,'#150f03'],[0x7b5cff,'#0c0920']];
+function theme(i){
+  const c=new THREE.Color(T[i][0]),b=new THREE.Color(T[i][1]);
+  gsap.to(key.color,{r:c.r,g:c.g,b:c.b,duration:1});
+  gsap.to(knot.material.color,{r:c.r,g:c.g,b:c.b,duration:1});
+  gsap.to([scene.background,scene.fog.color],{r:b.r,g:b.g,b:b.b,duration:1});
+  document.documentElement.style.setProperty('--c','#'+c.getHexString());
+}
+document.querySelectorAll('.s').forEach((s,i)=>
+  ScrollTrigger.create({trigger:s,start:'top 55%',end:'bottom 55%',onToggle:t=>t.isActive&&theme(i)}));
+
+/* ---------- Pointer: parallax, hover, click ---------- */
+const mouse=new THREE.Vector2(),ray=new THREE.Raycaster(),tip=$('#tip');
+let tx=0,ty=0,hover=null;
+function aim(e){mouse.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(mouse,cam);tx=mouse.x;ty=mouse.y}
+function over(e){
+  aim(e);
+  hover=ray.intersectObjects(cubes)[0]?.object||null;
+  tip.textContent=hover?hover.userData.name:'';
+  tip.style.opacity=hover?1:0;
+  tip.style.left=e.clientX+'px';tip.style.top=e.clientY+'px';
+  document.body.style.cursor=(hover||ray.intersectObjects([icoS,icoW]).length)?'pointer':'';
+}
+addEventListener('pointermove',over);
+addEventListener('pointerdown',over);
+
+const pal=[0xffb703,0x4cc9f0,0xff3d81,0x7b5cff,0x2ee6a6];let ci=0;
+addEventListener('click',e=>{
+  aim(e);
+  if(ray.intersectObjects([icoS,icoW]).length){
+    ci=(ci+1)%pal.length;const c=new THREE.Color(pal[ci]);
+    gsap.to(ico.rotation,{y:'+=6.283',duration:1.2,ease:'power3.inOut'});
+    gsap.to([icoS.material.color,icoW.material.color],{r:c.r,g:c.g,b:c.b,duration:.6});
+  }
+  const h=ray.intersectObjects(cubes)[0]?.object;
+  if(h)gsap.fromTo(h.rotation,{x:0},{x:6.283,duration:.9,ease:'power2.out'});
+});
+
+// Register button: quick zoom burst
+$('#reg').addEventListener('click',()=>{
+  gsap.fromTo(cam,{fov:60},{fov:30,duration:.5,yoyo:true,repeat:1,ease:'power2.inOut',onUpdate:()=>cam.updateProjectionMatrix()});
+  gsap.fromTo(orb.scale,{x:1,y:1,z:1},{x:1.5,y:1.5,z:1.5,duration:.5,yoyo:true,repeat:1});
+});
+
+/* ---------- Render loop ---------- */
+function resize(){renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+const clock=new THREE.Clock(),speed=calm?.2:1,v=new THREE.Vector3();
+renderer.setAnimationLoop(()=>{
+  const t=clock.getElapsedTime()*speed;
+  knot.rotation.set(t*.3,t*.5,0);
+  ring.rotation.z=t*.15;
+  cubes.forEach(c=>{
+    const on=c===hover,s=on?1.35:1;
+    c.rotation.y+=.01*speed;
+    c.scale.lerp(v.set(s,s,s),.15);
+    c.material.emissiveIntensity+=((on?1.1:0)-c.material.emissiveIntensity)*.15;
+  });
+  ico.rotation.x=t*.2;
+  halo.rotation.y=t*.3;
+  // smooth mouse parallax
+  cam.position.x+=(tx*1.2*(calm?.3:1)-cam.position.x)*.05;
+  cam.position.y+=(ty*.8*(calm?.3:1)-cam.position.y)*.05;
+  cam.lookAt(cam.position.x*.3,cam.position.y*.3,cam.position.z-10);
+  renderer.render(scene,cam);
+});
+</script>
+</body>
+</html>
